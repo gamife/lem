@@ -169,6 +169,8 @@ Pressing the same prefix key twice produces that key."
       (walk keymap kseq))
     count))
 
+(declaim (optimize (debug 3) (speed 0) (safety 3))) 
+
 (defun read-command ()
   (let ((event (read-event)))
     (etypecase event
@@ -181,11 +183,15 @@ Pressing the same prefix key twice produces that key."
              (behavior)
              (kseq (list event)))
          (labels ((reset ()
+                    (log:info "read-command>>>once-reset")
                     (setf prefix (lookup-keybind kseq))
                     (setf suffix (when prefix (prefix-suffix prefix)))
                     (setf behavior (when prefix (prefix-behavior prefix)))))
+           (log:info "read-command>>>key:~S" event)
            (loop
              (reset)
+             
+             (log:info "read-command>>>key:~S===prefix:~A===suffix:~A===behavior:~A===kseq:~S" event prefix suffix behavior kseq)
              (when prefix
                (prefix-invoke prefix))
              ;; if suffix was a function we call it and set to NIL so that we dont return it
@@ -193,12 +199,16 @@ Pressing the same prefix key twice produces that key."
                (funcall suffix)
                (setf suffix nil))
              (cond ((prefix-command-p suffix)
+                    (log:info ">>>suffix prefix command")
                     (when (typep suffix 'keymap)
+                      (log:info ">>>suffix true")
                       (keymap-activate suffix))
                     (let ((event (read-key)))
                       (setf kseq (nconc kseq (list event)))
+                      (log:info ">>>new event by read key>>>event:~S~%kseq:~S" event kseq)
                       (reset)))
-                   (t
+                   (t                         
+                    (log:info ">>>0 suffix:~A~% behavior:~S" suffix behavior)
                     (cond
                       ;; note: menu in these comments might mean keymaps, i used menu because
                       ;; this is mostly intended for transient keymaps (i.e. key menus).
@@ -209,11 +219,14 @@ Pressing the same prefix key twice produces that key."
                       ((eq behavior :drop)
                        ;; command symbols are executed via call-command before dropping.
                        (when suffix
+                         (log:info ">>>1 suffix:~A" suffix)
                          (call-command suffix nil))
                        (setf kseq (butlast kseq))
+                       (log:info ">>>2 kseq:~S" kseq)
                        (dotimes (_ (count-intermediate-keys *root-keymap* kseq))
                          (setf kseq (butlast kseq)))
                        (set-last-read-key-sequence kseq)
+                       (log:info ">>>kseq null?:~S % kesq now:~S" (null kseq) kesq)
                        ;; TODO: this check here shouldnt be necessary but it currently is.
                        (if (null kseq)
                            (progn

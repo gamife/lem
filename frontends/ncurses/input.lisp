@@ -13,12 +13,28 @@
 (defparameter *paste-end* #(27 91 50 48 49 126)
   "ESC [ 2 0 1 ~, which ends a bracketed paste.")
 
-(defun getch ()
+
+(defmacro dbg (fmt arg)
+  
+  `(with-open-file (s "/tmp/lem-my.log"
+                     :direction :output
+                     :if-exists :append
+                     :if-does-not-exist :create)
+    (format s ,fmt ,arg)))
+
+  (defun getch ()
   (unless *padwin*
     (setf *padwin* (charms/ll:newpad 1 1))
     (charms/ll:keypad *padwin* 1)
     (charms/ll:wtimeout *padwin* -1))
-  (charms/ll:wgetch *padwin*))
+  (let ((code (charms/ll:wgetch *padwin*)))
+    (with-open-file (s "/tmp/lem-getch.log"
+                       :direction :output
+                       :if-exists :append
+                       :if-does-not-exist :create)
+      (format s "~D~%" code))
+    code))
+  ;; (charms/ll:wgetch *padwin*))
 
 (defmacro with-getch-input-timeout ((time) &body body)
   `(progn
@@ -159,6 +175,28 @@ bracketed paste, other buffers insert it as one yank."
                   (#.(char-code #\H) (make-key :shift t :meta t :ctrl t :sym "Home")))))))
       (get-key-from-name "escape")))
 
+(defun kitty (code1)
+     (format *error-output* "~&>>>CODEstart:~S<<<~%" code1)
+  (dbg "~&>>>kitty code1:~S<<<~%" code1)
+  (let* ((code2 (getch))
+        (code3 (getch))
+        (code4 (getch))
+        (code5 (getch)))
+    
+    (dbg "~&>>>kitty code2:~S<<<~%" code2)
+    (or (case code3
+           (#.(char-code #\;)
+              (dbg "~&>>>kitty got ; :~S<<<~%" code3 )
+              (case code4
+                (#.(char-code #\5)
+                    (progn
+                 (dbg "~&>>>kitty code4:~S<<<~%" code4 )
+                 (case code5
+                   (#.(char-code #\u)
+                      (dbg "~&>>>kitty code5:~S<<<~%" code5 )
+                      (car (parse-keyspec "C-;")))))))))
+     (get-key-from-name "escape"))))
+
 (let ((resize-code (get-code "[resize]"))
       (abort-code (get-code "C-]"))
       (escape-code (get-code "escape")))
@@ -166,6 +204,8 @@ bracketed paste, other buffers insert it as one yank."
     (tagbody :start
       (return-from get-event
         (let ((code (getch)))
+          (format *error-output* "~&>>>first-CODE:~S<<<~%" code)
+          (dbg "~&>>>first-CODE:~S<<<~%" code)
           (cond ((= code -1) (go :start))
                 ((= code resize-code) :resize)
                 ((= code abort-code) :abort)
@@ -173,11 +213,18 @@ bracketed paste, other buffers insert it as one yank."
                  (let ((code (with-getch-input-timeout
                                  ((variable-value 'lem-ncurses/config:escape-delay))
                                (getch))))
+                   (format *error-output* "~&>>>second-CODE:~S<<<~%" code)
+                   ( dbg "~&>>>second-CODE:~S<<<~%" code)
                    (cond ((= code -1)
                           (get-key-from-name "escape"))
                          ((= code #.(char-code #\[))
-                          (with-getch-input-timeout (100)
-                            (case (getch)
+                          (format *error-output* "~&>>>got [:~S<<<~%" 123)
+                          ( dbg "~&>>>got [:~S<<<~%" 123)
+                          (let ((after-[-code (with-getch-input-timeout (100) (getch))))
+                            (dbg "~&>>>[-code:~S<<<~%" after-[-code )
+                            (case after-[-code                     
+                          ;; (with-getch-input-timeout (100)
+                            ;; (case (getch)
                               (#.(char-code #\<)
                                  ;;sgr(1006)
                                  (uiop:symbol-call :lem-mouse-sgr1006
@@ -187,11 +234,14 @@ bracketed paste, other buffers insert it as one yank."
                                  (csi\[1))
                               (#.(char-code #\2)
                                  (csi\[2))
-                              (t (get-key-from-name "escape")))))
+                              (t (kitty after-[-code)))))
                          (t
+                          (format *error-output* "~&>>>get meta:~S<<<~%" 123)
+                          (dbg "~&>>>get meta:~S<<<~%" 123)
                           (let ((key (get-key code)))
                             (make-key :meta t
                                       :sym (key-sym key)
                                       :ctrl (key-ctrl key)))))))
                 (t
+                 (dbg "~&>>>get default:~S<<<~%" 123)
                  (get-key code))))))))

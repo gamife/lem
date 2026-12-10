@@ -16,6 +16,7 @@
             (progn
               (unless (bt2:thread-alive-p editor-thread) (return))
               (let ((event (lem-ncurses/input:get-event)))
+                (log:info"~&>>>event:~S<<<~%" event)
                 (if (eq event :abort)
                     (send-abort-event editor-thread nil)
                     (send-event event))))

@@ -460,9 +460,19 @@ higher-priority keymap (e.g. vi normal mode remaps self-insert to undefined-key)
         (when (keymap-active-p child)
           (let ((result (remap-command-in-keymap child cmd)))
             (when result (return result)))))))
+(defun find-symbols-bound-to (object)
+  (let (result)
+    (do-all-symbols (sym)
+      (when (and (boundp sym)
+                 (eq (symbol-value sym) object))
+        (push sym result)))
+    result))
+
 
 (defmethod keymap-find ((keymap keymap) key)
   "finds key sequence in keymap, returns the matched prefix or nil."
+  (log:info "keymap-find>>>keymap:~A~%keymap-class:~A~%keymap-name:~S~%key:key:~S"
+            keymap (class-of keymap) (find-symbols-bound-to keymap) key)
   (let ((keyseq (etypecase key
                   (key (list key))
                   (list key))))
@@ -477,6 +487,7 @@ higher-priority keymap (e.g. vi normal mode remaps self-insert to undefined-key)
             (undef-hook-keymap))
         ;; search nested keymaps
         (loop for child in (keymap-children keymap)
+              do (log:info "child>>>~A" child)
               when (keymap-active-p child)
                 do (let ((child-result (keymap-find child keyseq)))
                      (when child-result
@@ -493,10 +504,14 @@ higher-priority keymap (e.g. vi normal mode remaps self-insert to undefined-key)
         (when (and undef-hook-keymap prefix-found)
           (let* ((cmd (prefix-suffix prefix-found))
                  (remapped (gethash cmd (keymap-function-table undef-hook-keymap))))
+            (log:info "find>>>undef-hook:~A~% prefix-foud:~A" undef-hook-keymap prefix-matches)
             (if remapped
                 (setf prefix-found (make-prefix :key (prefix-key prefix-found) :suffix remapped))
                 (setf prefix-found (make-prefix :suffix (keymap-undef-hook undef-hook-keymap))))))
         (or prefix-found
+ 
+            (log:info "find>>>just prefix-foud:~A" prefix-matches)
+           
             (when undef-hook-keymap
               (let* ((hook (keymap-undef-hook undef-hook-keymap))
                      (remapped (remap-command-in-keymap keymap hook)))
@@ -515,6 +530,7 @@ higher-priority keymap (e.g. vi normal mode remaps self-insert to undefined-key)
                   when result
                     return result)
             (let ((base (keymap-base keymap)))
+              (log:info "find>>>no foud:~A" base)
               (when base
                 (keymap-find base keyseq))))))))
 
@@ -579,7 +595,10 @@ higher-priority keymap (e.g. vi normal mode remaps self-insert to undefined-key)
         (slot-value keymap 'children)))
 
 (defun lookup-keybind (key)
-  (or (keymap-find *root-keymap* key)
+  (or 
+      (progn
+        (log:info "lookup-keybind>>>~A~%got?:~A" *root-keymap* (keymap-find *root-keymap* key))
+        (keymap-find *root-keymap* key))
       ;; find undef-hook in hierarchy (e.g. self-insert)
       (let ((hook (loop for km in (other-keymaps)
                         when (and (typep km 'keymap*) (keymap-undef-hook km))
